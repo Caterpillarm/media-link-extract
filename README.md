@@ -1,6 +1,6 @@
 # media-link-extract
 
-把**小红书 / 哔哩哔哩**的分享链接变成本地的视频和音频文件。零第三方依赖，只需要 Python 3；转 MP3、合并视频另外需要 [ffmpeg](https://ffmpeg.org/)。
+把**小红书 / 哔哩哔哩 / 抖音**的分享链接变成本地的视频和音频文件。零第三方依赖，只需要 Python 3；转 MP3、合并视频另外需要 [ffmpeg](https://ffmpeg.org/)。
 
 最初是为两个真实需求写的：娃循环播放的小红书 ABC 字母歌合集要抽音频，以及 B 站录音棚试听视频只要声音。整段分享文案可以直接粘贴，脚本自己抠链接。
 
@@ -13,6 +13,7 @@ cd media-link-extract
 # 统一入口：自动识别平台
 python3 extract.py "救命！…… https://xhslink.com/o/xxxx 复制一下，跳转【小红书】……"
 python3 extract.py "【陈小春《白日梦醒》百万豪装录音棚大声听-哔哩哔哩】 https://b23.tv/xxxx"
+python3 extract.py "0.02 复制打开抖音，看看【李子译的作品】…… https://v.douyin.com/xxxx/ …"
 
 # 不带参数：交互粘贴
 python3 extract.py
@@ -28,6 +29,7 @@ python3 extract.py
 |---|---|---|
 | 小红书 | `MP4 + MP3` | MP4 是 CDN 原始流，不转码不压缩；MP3 由 ffmpeg 抽取，默认 128kbps |
 | 哔哩哔哩 | `m4a + MP3` | m4a 是 DASH 原始音频流（AAC，未登录最高约 192–216kbps）；MP3 默认 256kbps |
+| 抖音 | `MP4 + MP3` | MP4 默认无水印流；MP3 由 ffmpeg 抽取，默认 128kbps；图文笔记下载图片 |
 
 文件默认存到 `downloads/`（统一入口）或各脚本自己的目录，文件名取笔记/视频标题，同名自动加序号不覆盖。大文件中断后重跑同一链接会从 `.part` 断点续传。
 
@@ -57,6 +59,16 @@ python3 bili_extract.py "https://www.bilibili.com/video/BVxxxx?p=2"  # 多 P 选
 python3 bili_extract.py <链接> --dry-run
 ```
 
+### 抖音 `douyin_extract.py`
+
+```bash
+python3 douyin_extract.py "分享文案或链接"          # 无水印 MP4 + MP3
+python3 douyin_extract.py <链接> --audio-only      # 只要 MP3
+python3 douyin_extract.py <链接> --video-only      # 只要 MP4
+python3 douyin_extract.py <链接> --watermark       # 带水印原始流（码率略高、多约3秒片尾）
+python3 douyin_extract.py <链接> --dry-run
+```
+
 ## 原理
 
 ### 小红书
@@ -75,10 +87,18 @@ python3 bili_extract.py <链接> --dry-run
 4. CDN 对普通 GET 可能返回 403，**带 `Range` 头下载**即可，同时天然支持断点续传；
 5. 原始音频是 AAC（`.m4a`），再用 ffmpeg 转一份 MP3；`--video` 时把最高视频流与音频流无损合并为 MP4。
 
+### 抖音
+
+1. 解析 `v.douyin.com` 短链跳转，拿到作品 ID（aweme_id）；
+2. 用移动端 UA 打开 `iesdouyin.com/share/video/<ID>` 分享页，页面源码的 `window._ROUTER_DATA` 里有完整作品 JSON（标题、作者、时长、播放地址）；图文笔记走 `share/note/<ID>`，下载图片；
+3. `video.play_addr.url_list` 是带水印播放地址（路径含 `playwm`），把 `playwm` 换成 `play` 即为无水印流——时长为作品本身，带水印版通常多约 3 秒片尾、码率略高，所以默认无水印、`--watermark` 可切回，任一失败自动换另一条；
+4. 直接下载 MP4，再用 ffmpeg 抽 MP3。分享页给的宽高是源分辨率，实际流常见为 720p 档。
+
 ## 失效时怎么办
 
 - **小红书全部跳登录页**：分享令牌过期或平台改了风控。先从 App 重新分享一次新链接再试。
 - **B 站接口报错 / 没音频流**：可能是大会员、付费或地区限制内容，未登录拿不到；也可能是接口变更，看脚本打印的错误信息定位。
+- **抖音分享页没作品数据**：私密、已删除或地区限制的作品拿不到；先确认链接在 App 里能正常打开，再重新分享一次。
 - **只有原始文件没 MP3**：本机没装 ffmpeg，装好后重跑即可，已下载的文件不会重复下载（小红书）。
 
 ## 边界
@@ -94,6 +114,7 @@ python3 bili_extract.py <链接> --dry-run
 | `extract.py` | 统一入口，自动识别平台 |
 | `xhs_extract.py` | 小红书提取 |
 | `bili_extract.py` | 哔哩哔哩提取 |
+| `douyin_extract.py` | 抖音提取 |
 | `提取.command` / `提取.bat` | Mac / Windows 双击启动器 |
 
 ## License

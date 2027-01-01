@@ -3,11 +3,11 @@
 """
 统一入口：粘贴分享文案/链接，自动识别平台并提取。
 
-    python3 extract.py "分享文案或链接"          # 小红书出 MP4+MP3，B站出 m4a+MP3
+    python3 extract.py "分享文案或链接"          # 小红书/抖音出 MP4+MP3，B站出 m4a+MP3
     python3 extract.py <链接> --audio-only      # 只要音频
     python3 extract.py                          # 交互粘贴
 
-平台专属选项（--video、--bitrate 等）请直接用 xhs_extract.py / bili_extract.py。
+平台专属选项（--video、--watermark 等）请直接用各平台脚本。
 """
 
 import argparse
@@ -15,6 +15,7 @@ import re
 import sys
 
 import bili_extract
+import douyin_extract
 import xhs_extract
 
 
@@ -24,6 +25,8 @@ def detect(text):
     if re.search(r"b23\.tv|bilibili\.com|\bBV[0-9A-Za-z]{10}\b|\bav\d+\b",
                  text or "", re.I):
         return "bili"
+    if re.search(r"douyin\.com", text or "", re.I):
+        return "douyin"
     return None
 
 
@@ -37,7 +40,7 @@ def main(argv=None):
 
     text = " ".join(args.text).strip()
     if not text:
-        print("把小红书或哔哩哔哩的分享文案/链接粘贴进来，回车确认：")
+        print("把小红书、哔哩哔哩或抖音的分享文案/链接粘贴进来，回车确认：")
         text = input("> ").strip()
 
     platform = detect(text)
@@ -48,13 +51,18 @@ def main(argv=None):
                 xhs_extract.process(url, args.output,
                                     audio_only=args.audio_only,
                                     dry_run=args.dry_run)
+        elif platform == "douyin":
+            for url in douyin_extract.extract_urls(text):
+                douyin_extract.process(url, args.output,
+                                       audio_only=args.audio_only,
+                                       dry_run=args.dry_run)
         elif platform == "bili":
             bili_extract.process(text, args.output,
                                  mp3_only=args.audio_only,
                                  dry_run=args.dry_run)
         else:
-            print("没识别出平台。目前支持小红书（xhslink/小红书/RedNote）"
-                  "和哔哩哔哩（b23.tv/BV号）链接。")
+            print("没识别出平台。目前支持小红书（xhslink）、"
+                  "哔哩哔哩（b23.tv/BV号）和抖音（v.douyin.com）链接。")
             return 2
     except Exception as e:
         print(f"✗ 失败：{e}")
